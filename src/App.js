@@ -36,7 +36,7 @@ function App() {
     <div className="app-container" style={{ '--active-color': colors[colorIndex] }}>
       <header className="hero-section">
         <h1 className="title">Happy Birthday Evan!!!</h1>
-        <p className="subtitle">!!!!!!!</p>
+        <p className="subtitle">you now own a website!!!</p>
         
         {/* The main visual representation of a Discorectangle */}
         <div className="visual-stage">
