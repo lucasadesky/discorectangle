@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Spring</title>
+<meta name="claude:search" content="Second Spring is an original 3D restoration game. You drive a demolition crusher and a rubble hauler through a smog-bound city block, bite out columns and walls until the floors above collapse, sort the concrete, steel, glass and timber into the bays of a salvage yard and watch the cleared lots turn to soil and meadow. The sky and light clear from orange haze to blue and gold as restoration rises. A low-poly rewilding sandbox with a third-person chase camera.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the world fills the window; a light glass HUD sits in the corners and never covers the machine. */
+:root{
+  color-scheme: dark;
+  --glass: rgba(24,28,26,.62);
+  --edge: rgba(255,255,255,.14);
+  --text: #f3f1e8;
+  --muted: #b9bdb2;
+  --leaf: #9fd36a;      /* restoration accent */
+  --salvage: #f0b84a;   /* salvage and yard accent */
+  --display: "Bricolage Grotesque","Trebuchet MS",sans-serif;
+  --body: "Figtree","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#2a2c2b;color:var(--text);font-family:var(--body);font-size:15px}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;background:var(--glass);border:1px solid var(--edge);border-radius:10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:12px 16px}
+#top{left:16px;top:16px;width:min(340px,calc(100% - 32px))}
+h1{font-family:var(--display);font-size:22px;margin:0 0 8px;letter-spacing:-.01em}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.row small{color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+.row b{font-family:var(--display);font-size:18px;font-variant-numeric:tabular-nums}
+#bar{height:8px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;margin:6px 0 12px}
+#bar i{display:block;height:100%;width:0;background:var(--leaf);border-radius:4px;transition:width .4s}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats div{display:flex;flex-direction:column;gap:2px}
+.stats b{font-family:var(--display);font-size:17px;font-variant-numeric:tabular-nums}
+.stats small{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.stats #pips{display:flex;gap:2px;height:8px;margin-top:1px}
+.stats #pips i{width:8px;height:8px;border-radius:2px}
+#stock{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--edge)}
+#stock div{display:flex;flex-direction:column;gap:2px;border-radius:6px;padding:3px 5px;margin:-3px -5px;border:1px solid transparent}
+#stock div.on{border-color:var(--salvage);background:rgba(240,184,74,.12)}
+#stock b{font-family:var(--display);font-size:16px;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:6px}
+#stock small{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.07em}
+#stock em{display:inline-block;width:12px;height:12px;flex:none}
+/* salvage kinds: concrete block, steel beam, glass shard, timber planks */
+.k0{background:#a3a19a} .k1{background:#b5532f} .k2{background:#8fdccb} .k3{background:#c79a55}
+#stock em.k0{border-radius:2px}
+#stock em.k1{background:linear-gradient(90deg,transparent 4px,#b5532f 4px 8px,transparent 8px);border-top:3px solid #b5532f;border-bottom:3px solid #b5532f}
+#stock em.k2{transform:rotate(45deg) scale(.78)}
+#stock em.k3{background:repeating-linear-gradient(#c79a55 0 3px,transparent 3px 4.5px)}
+#tip{left:50%;bottom:20px;transform:translateX(-50%);max-width:min(620px,calc(100% - 32px));text-align:center;font-weight:500}
+#keys{right:16px;bottom:20px;display:grid;grid-template-columns:auto auto;gap:4px 12px;font-size:13px;color:var(--muted)}
+#keys kbd{font-family:var(--display);color:var(--text);background:rgba(255,255,255,.1);border-radius:4px;padding:0 6px;justify-self:start}
+#toast{left:50%;top:20px;transform:translateX(-50%);border-left:4px solid var(--leaf);display:none;font-weight:600;max-width:min(520px,calc(100% - 32px))}
+@media (max-width:760px){#keys{display:none}}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Second Spring game world"></canvas>
+<div class="hud" id="top">
+  <h1>Second Spring</h1>
+  <div class="row"><small>Restoration</small><b id="pct">0%</b></div>
+  <div id="bar"><i></i></div>
+  <div class="stats">
+    <div><b id="machine">Crusher</b><small>Machine</small></div>
+    <div><b id="load">0 / 8</b><small>Aboard</small><span id="pips" aria-hidden="true"></span></div>
+    <div><b id="salvage">0</b><small>Salvage</small></div>
+  </div>
+  <div id="stock" aria-label="Yard stockpiles">
+    <div id="bay0"><b><em class="k0"></em><span id="stock0">0</span></b><small>Concrete</small></div>
+    <div id="bay1"><b><em class="k1"></em><span id="stock1">0</span></b><small>Steel</small></div>
+    <div id="bay2"><b><em class="k2"></em><span id="stock2">0</span></b><small>Glass</small></div>
+    <div id="bay3"><b><em class="k3"></em><span id="stock3">0</span></b><small>Timber</small></div>
+  </div>
+</div>
+<div class="hud" id="toast" role="status"></div>
+<div class="hud" id="tip"></div>
+<div class="hud" id="keys">
+  <kbd>W A S D</kbd><span>Drive (Shift: faster)</span>
+  <kbd>Space / click</kbd><span>Use the machine (hold)</span>
+  <kbd>X C</kbd><span>Boom or ball down / up</span>
+  <kbd>Q E</kbd><span>Earthmover level / tip</span>
+  <kbd>F</kbd><span>Seeder mix</span>
+  <kbd>Tab</kbd><span>Switch machine</span>
+  <kbd>Arrows / swipe</kbd><span>Look around (Z: reset)</span>
+  <kbd>- = / pinch</kbd><span>Zoom</span>
+  <kbd>B</kbd><span>Build menu (U: upgrades)</span>
+  <kbd>G</kbd><span>Field guide</span>
+  <kbd>M</kbd><span>Sound on / off</span>
+  <kbd>Shift R</kbd><span>Start over</span>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
