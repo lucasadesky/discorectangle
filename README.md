@@ -9,6 +9,9 @@ Built with Vite, TypeScript and three.js.
 The built web version is single player. Progress is saved in the browser; Cmd/Ctrl + S saves at once, and
 Shift + Cmd/Ctrl + S downloads the world as a file that can be dropped back onto the game.
 
+On a phone or tablet the game detects the touch screen and shows its own controls: a stick to drive, buttons for the
+machine, drag to look and pinch to zoom. Adding `?touch` to the address shows that layout on a computer.
+
 ## Run it yourself (adds two-player)
 
 Running from this folder turns on the two-player extras: a second copy of the newer machines, split screen on one
