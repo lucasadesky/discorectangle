@@ -1,4 +1,4 @@
-# Second Spring
+# reWild
 
 An original 3D restoration game: take a worn-out city block apart, bring the river, plants and wildlife back.
 

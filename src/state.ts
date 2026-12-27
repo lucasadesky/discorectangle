@@ -20,7 +20,7 @@ export interface State {
   ext: Record<string, any>; // per-system saved data, keyed by system name
 }
 
-const KEY = 'second-spring-state', VERSION = 3;
+const KEY = 'second-spring-state', VERSION = 3;   // the key keeps the game's first name so worlds saved before the rename still open
 export const FLOOR_H = 3;
 
 export function rng(a: number) {
