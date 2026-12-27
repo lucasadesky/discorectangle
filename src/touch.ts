@@ -26,7 +26,9 @@ export function setupTouch(h: Hooks) {
   document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
   const css = document.createElement('style');
   css.textContent = `
-body.touch{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+html,body.touch{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+body.touch *{touch-action:pan-y}            /* panels may scroll; nothing may double-tap or pinch the page bigger */
+body.touch canvas,body.touch .tc,body.touch .tc *{touch-action:none}
 body.touch #keys,body.touch #lan{display:none!important}
 body.touch #top{transform:scale(.62);transform-origin:top left;left:max(8px,env(safe-area-inset-left));top:8px}
 body.touch #wl-chip{transform:scale(.8);transform-origin:top right}
@@ -98,4 +100,11 @@ body.touch #todo{font-size:12px}
   });
   for (const ev of ['pointerup', 'pointercancel']) h.canvas.addEventListener(ev, e => { pts.delete((e as PointerEvent).pointerId); pinch = 0; });
   addEventListener('contextmenu', e => e.preventDefault());
+  // Stop the browser zooming the page: Safari's pinch gestures, double clicks, and a second tap landing soon after the first
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  let lastTap = 0;
+  document.addEventListener('touchend', e => {
+    const now = performance.now(), quick = now - lastTap < 350; lastTap = now;
+    if (quick && !(e.target as HTMLElement).closest?.('button, a, input, [role=button], .bd-item, .bd-tab')) e.preventDefault();   // menu buttons still get their taps
+  }, { passive: false });
 }
