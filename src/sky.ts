@@ -43,7 +43,7 @@ export class Sky {
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), this.mat);
     this.dome.renderOrder = -10; this.dome.frustumCulled = false;
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.05;
+    this.sun.castShadow = true; { const n = matchMedia('(pointer: coarse)').matches ? 1024 : 2048; this.sun.shadow.mapSize.set(n, n); }   // smaller shadow map on phones this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.05;
     const sc = this.sun.shadow.camera; sc.left = -55; sc.right = 55; sc.top = 55; sc.bottom = -55; sc.near = 1; sc.far = 400;
     scene.fog = this.fog;
     scene.add(this.dome, this.sun, this.sun.target, this.hemi, this.clouds);

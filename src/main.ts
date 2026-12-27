@@ -1,4 +1,5 @@
 import { hostLan } from './lan';
+import { setupTouch, TOUCH } from './touch';
 import * as THREE from 'three';
 import { T } from './tuning';
 import { loadState, saveState, clearState, validState, score as cityScore, type State, type Building, type Machine } from './state';
@@ -17,7 +18,7 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 const $ = (id: string) => document.getElementById(id)!;
 const opt = (id: string) => document.getElementById(id); // HUD parts added later; pages without them still work
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TOUCH ? 1.5 : 2));   // phones have dense screens and weak graphics chips
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.5, 2500);
@@ -73,8 +74,8 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // Holding the left mouse button on the world is the same as holding Space.
-canvas.addEventListener('pointerdown', e => { if (e.button === 0) { keys.Space = true; e.preventDefault(); } });
-for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if ((e as PointerEvent).button === 0 || ev === 'pointercancel') keys.Space = false; });
+canvas.addEventListener('pointerdown', e => { if (e.button === 0 && e.pointerType === 'mouse') { keys.Space = true; e.preventDefault(); } });   // a finger on the world looks around instead (touch.ts)
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if ((e as PointerEvent).pointerType === 'mouse' && ((e as PointerEvent).button === 0 || ev === 'pointercancel')) keys.Space = false; });
 // Look around: drag with the right (or middle) mouse button to orbit the camera; Z puts it back behind the machine.
 let camYaw = 0, camPitch = 0, looking = false;
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -527,6 +528,7 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize); resize();
 
 // handy in the browser console; `paused` freezes the simulation but keeps drawing
+setupTouch({ canvas, look: (dx, dy) => { camYaw += dx * 0.006; camPitch = clamp(camPitch + dy * 0.004, -0.6, 1.1); }, zoomBy: f => { zoom = clamp(zoom * f, 0.5, 2.2); }, activeType: () => S.machines[S.active].type });
 const game = { breakdown, get split() { return split; }, get remote() { return remote; }, lan, S, step, T, ctx, systems, collapse, wrecker, paused: false, get aimH() { return aimH; }, set aimH(v: number) { aimH = v; }, get jawHit() { return jawHit; }, /** Jump the camera straight to the active machine (after teleporting one from the console). */ snapCamera() { camReady = false; } };
 let last = performance.now(), saveT = 0, raf = 0, fpsN = 0, fpsT = last, hostFps = 0;
 /** Ask every system to write its latest state, then store the world. */
