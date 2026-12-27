@@ -741,6 +741,10 @@ export function create(ctx: Ctx): System {
 
   return {
     name: 'build', weight: 0.15, score,
+    parts: () => [
+      { label: 'Kinds of structure built', share: B.scoreTypeShare, value: Math.min(1, num(ctx.stats.structureTypes) / B.scoreTypes), todo: `Build ${B.scoreTypes} different kinds from the build menu (B). You have ${num(ctx.stats.structureTypes)}.` },
+      { label: 'Structures built', share: 1 - B.scoreTypeShare, value: Math.min(1, live.length / B.scoreTotal), todo: `Build ${B.scoreTotal} structures in all. You have ${live.length}.` },
+    ],
     update(dt: number) {
       if (errors >= 20) return;
       try { update(dt); } catch (err) { if (++errors === 1 || errors === 20) console.error('build: error in update' + (errors === 20 ? ', stopping' : ''), err); }

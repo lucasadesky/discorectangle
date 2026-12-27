@@ -31,7 +31,8 @@ h1{font-family:var(--display);font-size:22px;margin:0 0 8px;letter-spacing:-.01e
 .row b{font-family:var(--display);font-size:18px;font-variant-numeric:tabular-nums}
 #bar{height:8px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;margin:6px 0 12px}
 #bar i{display:block;height:100%;width:0;background:var(--leaf);border-radius:4px;transition:width .4s}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px 16px}
+.stats #machine{white-space:nowrap}
 .stats div{display:flex;flex-direction:column;gap:2px}
 .stats b{font-family:var(--display);font-size:17px;font-variant-numeric:tabular-nums}
 .stats small{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
@@ -54,6 +55,25 @@ h1{font-family:var(--display);font-size:22px;margin:0 0 8px;letter-spacing:-.01e
 #keys kbd{font-family:var(--display);color:var(--text);background:rgba(255,255,255,.1);border-radius:4px;padding:0 6px;justify-self:start}
 #toast{left:50%;top:20px;transform:translateX(-50%);border-left:4px solid var(--leaf);display:none;font-weight:600;max-width:min(520px,calc(100% - 32px))}
 @media (max-width:760px){#keys{display:none}}
+#p2{display:none;left:75%;bottom:20px;transform:translateX(-50%);max-width:calc(50% - 32px);text-align:center;font-size:13px}
+body.split #p2{display:block}
+#lan{display:none;left:16px;bottom:64px;font-size:13px;color:var(--muted)}
+#lan b{color:var(--text);font-weight:600}
+#todo{display:none;left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,calc(100% - 32px));max-height:calc(100% - 48px);overflow:auto;font-size:13px;z-index:5}
+#todo h2{font-family:var(--display);font-size:17px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
+#todo h2 kbd{font-size:12px;background:rgba(255,255,255,.1);border-radius:4px;padding:0 6px}
+#todo h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:10px 0 4px;display:flex;justify-content:space-between;font-weight:600}
+#todo h3 b{color:var(--text);font-variant-numeric:tabular-nums}
+#todo div{display:grid;grid-template-columns:42px 1fr 44px;gap:8px;padding:3px 0;align-items:baseline}
+#todo div i{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;color:var(--salvage,#f0b84a)}
+#todo div.ok i{color:var(--leaf)}
+#todo div.ok span{color:var(--muted)}
+#todo div small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+#todo div em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;color:var(--salvage,#f0b84a)}
+#todo p{margin:10px 0 0;color:var(--muted)}
+body.split #keys{display:none}
+body.split #tip{left:25%;bottom:64px;max-width:calc(50% - 32px)}
+body.split::after{content:"";position:fixed;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:rgba(0,0,0,.55);pointer-events:none}
 </style>
 </head>
 <body>
@@ -76,20 +96,26 @@ h1{font-family:var(--display);font-size:22px;margin:0 0 8px;letter-spacing:-.01e
 </div>
 <div class="hud" id="toast" role="status"></div>
 <div class="hud" id="tip"></div>
+<div class="hud" id="p2"></div>
+<div class="hud" id="lan"></div>
+<div class="hud" id="todo"></div>
 <div class="hud" id="keys">
   <kbd>W A S D</kbd><span>Drive (Shift: faster)</span>
   <kbd>Space / click</kbd><span>Use the machine (hold)</span>
-  <kbd>X C</kbd><span>Boom or ball down / up</span>
+  <kbd>X C</kbd><span>Boom, ball or plane down / up</span>
   <kbd>Q E</kbd><span>Earthmover level / tip</span>
   <kbd>F</kbd><span>Seeder mix</span>
   <kbd>Tab</kbd><span>Switch machine</span>
   <kbd>Arrows / swipe</kbd><span>Look around (Z: reset)</span>
   <kbd>- = / pinch</kbd><span>Zoom</span>
   <kbd>B</kbd><span>Build menu (U: upgrades)</span>
+  <kbd id="key-p">P</kbd><span id="key-p2">Second player, split screen</span>
+  <kbd>T</kbd><span>What is left to reach 100%</span>
   <kbd>G</kbd><span>Field guide</span>
   <kbd>M</kbd><span>Sound on / off</span>
+  <kbd>Cmd/Ctrl S</kbd><span>Save now (with Shift: to a file)</span>
   <kbd>Shift R</kbd><span>Start over</span>
 </div>
-<script type="module" src="/src/main.ts"></script>
+<script type="module" src="/src/boot.ts"></script>
 </body>
 </html>

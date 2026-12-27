@@ -3,7 +3,7 @@
 // lot pad, river lining), a shallow-water simulation on the same grid, two machines that reshape it
 // (earthmover, breaker), and a score for how natural the river has become.
 import * as THREE from 'three';
-import { LAND, type Ctx, type System } from './api';
+import { TWO_PLAYER, LAND, type Ctx, type System } from './api';
 import { cityRelief } from '../relief';
 import type { Machine } from '../state';
 
@@ -13,6 +13,7 @@ const K = {
   riverZ: 148,             // the straight channel runs along x at this z
   bedIn: -1.0, bedOut: -2.0, rim: 0.5,   // channel bed height at inlet / outlet, and its concrete rim
   inflow: 7,               // river discharge, m3 per second
+  springFlow: 4, springMax: 20, springReach: 5.5, springDrill: 2.2, springGap: 5,   // bored springs: m3/s each, how many, how far ahead, seconds to drill, cap distance
   simDt: 0.05,             // water step, seconds
   simSpeed: 2,             // water seconds simulated per real second
   maxSteps: 3,             // water steps per frame at most
@@ -20,7 +21,9 @@ const K = {
   maxFlowSpeed: 6,         // m/s cap for stability
   evap: 0.004,             // m/s lost from films thinner than 5 cm (stops endless puddle creep)
   wet: 0.03,               // depth that counts (and draws) as water
-  hMin: -4, hMax: 9,       // limits for reshaped ground
+  snow0: 9, snow1: 12,     // ground this high starts to carry snow, and this high is white
+  dozeReach: 3.6, dozeRadius: 2.4, dozeRate: 45, dozeCap: 60,   // bulldozer: blade distance and width, m3/s at full speed, m3 the blade can push
+  hMin: -4, hMax: 24,       // limits for reshaped ground
   edgeSlope: 0.45,         // ground may rise/fall this much per metre from the LAND edge (edge stays at 0)
   edgeBlend: 13,           // generated ground fades to 0 over this many metres at the LAND edge
   seam0: 50, seam1: 82,    // z range over which the city relief blends into the open land's start state
@@ -101,8 +104,8 @@ function track(parent: THREE.Object3D, z: number, len: number) {
   add(parent, box(run * 0.9, 0.12, 1.05), STEEL, 0, 1.13, z);
 }
 
-function buildEarthmover() {
-  const g = new THREE.Group(), body = M(0xc8552e), trim = M(0x96391c);
+function buildEarthmover(paint = 0xc8552e, dark = 0x96391c) {
+  const g = new THREE.Group(), body = M(paint), trim = M(dark);
   track(g, -1.55, 5.6); track(g, 1.55, 5.6);
   add(g, box(3.4, 0.5, 2.2), DARK, 0, 0.95, 0);
   add(g, box(1.5, 0.9, 2.8), body, 0.9, 1.65, 0);                                   // engine deck under the cab
@@ -158,6 +161,46 @@ function buildBreaker() {
 }
 
 /** A ring draped on the ground (or the water) showing exactly where a tool acts. */
+function buildBorer(paint = 0x3f78b8, dark = 0x2a5488) {
+  const g = new THREE.Group(), body = M(paint), trim = M(dark);
+  track(g, -1.5, 5.0); track(g, 1.5, 5.0);
+  add(g, box(3.0, 0.5, 2.1), DARK, 0, 0.95, 0);
+  add(g, box(2.6, 1.2, 2.7), body, -1.1, 2.0, 0); add(g, box(2.6, 0.12, 2.8), trim, -1.1, 2.66, 0);
+  add(g, cyl(0.8, 2.2, 16), trim, -1.3, 3.3, 0);                                              // water tank
+  add(g, box(1.4, 1.6, 1.3), body, 0.5, 2.9, -0.7);
+  add(g, box(0.06, 1.0, 1.05), GLASS, 1.22, 3.0, -0.7); add(g, box(1.0, 0.9, 0.06), GLASS, 0.5, 3.0, -1.36);
+  add(g, box(1.6, 0.14, 1.5), trim, 0.5, 3.76, -0.7); add(g, box(0.12, 0.2, 0.3), LAMP, 1.25, 3.9, -0.7);
+  // drill mast out front, reaching over the ring
+  add(g, box(4.4, 0.3, 0.3), STEEL, 3.2, 2.2, 0.45); add(g, box(4.4, 0.3, 0.3), STEEL, 3.2, 2.2, -0.45);
+  const mast = new THREE.Group(); mast.position.set(5.5, 0, 0); g.add(mast);
+  for (const z of [-0.4, 0.4]) add(mast, box(0.22, 6.2, 0.22), body, 0, 3.6, z);
+  for (let y = 1.2; y < 6.6; y += 0.9) add(mast, box(0.12, 0.12, 0.8), STEEL, 0, y, 0);
+  add(mast, box(0.7, 0.4, 1.1), trim, 0, 6.8, 0);
+  const bit = new THREE.Group(); bit.position.y = 2.2; mast.add(bit);
+  add(bit, cyl(0.12, 4.2, 10), STEEL, 0, 2.1, 0);
+  const tipM = add(bit, new THREE.ConeGeometry(0.42, 1.1, 8), DARK, 0, -0.5, 0); tipM.rotation.x = Math.PI;
+  for (let n = 0; n < 4; n++) add(bit, box(0.7, 0.06, 0.16), STEEL, 0, 0.3 + n * 0.5, 0).rotation.y = n * 0.8;
+  return { group: g, bit };
+}
+function buildDozer(paint = 0x8e4a86, dark = 0x653163) {
+  const g = new THREE.Group(), body = M(paint), trim = M(dark);
+  track(g, -1.6, 5.4); track(g, 1.6, 5.4);
+  add(g, box(3.6, 0.5, 2.3), DARK, 0, 0.95, 0);
+  add(g, box(2.4, 1.3, 2.5), body, 0.9, 1.95, 0); add(g, box(2.5, 0.12, 2.6), trim, 0.9, 2.66, 0);   // engine hood
+  for (let i = 0; i < 4; i++) add(g, box(0.08, 0.8, 2.0), DARK, 2.12, 1.95, 0).position.x = 2.12 + i * 0.001;
+  add(g, cyl(0.12, 1.3, 8), DARK, 1.5, 3.2, 0.7);                                                  // exhaust
+  add(g, box(1.7, 1.8, 2.3), body, -1.2, 2.5, 0);
+  add(g, box(0.06, 1.0, 2.0), GLASS, -0.33, 2.8, 0); add(g, box(1.3, 1.0, 0.06), GLASS, -1.2, 2.8, -1.16); add(g, box(1.3, 1.0, 0.06), GLASS, -1.2, 2.8, 1.16);
+  add(g, box(2.0, 0.14, 2.6), trim, -1.2, 3.47, 0); add(g, box(0.12, 0.2, 0.3), LAMP, -0.3, 3.62, 0.8); add(g, box(0.12, 0.2, 0.3), LAMP, -0.3, 3.62, -0.8);
+  // blade on push arms; the whole group rides up and down
+  const blade = new THREE.Group(); blade.position.y = 0.7; g.add(blade);
+  for (const z of [-1.95, 1.95]) add(blade, box(3.4, 0.22, 0.22), STEEL, 2.0, 0.75, z);
+  const face = add(blade, box(0.28, 1.5, 4.6), trim, 3.6, 0.8, 0); face.rotation.z = 0.12;
+  add(blade, box(0.34, 0.16, 4.7), STEEL, 3.7, 0.08, 0);                                           // cutting edge
+  for (const z of [-2.3, 2.3]) add(blade, box(0.7, 1.5, 0.1), trim, 3.85, 0.8, z);                 // side plates
+  const heap = add(blade, new THREE.DodecahedronGeometry(1.1, 0), DIRT, 4.6, 0.5, 0); heap.visible = false;
+  return { group: g, blade, heap };
+}
 function buildMarker(radius: number) {
   const SEG = 48, pos = new Float32Array((SEG + 1) * 6), idx: number[] = [];
   for (let s = 0; s < SEG; s++) { const a = s * 2, b = a + 2; idx.push(a, a + 1, b, a + 1, b + 1, b); }
@@ -190,7 +233,10 @@ export function create(ctx: Ctx): System {
   const lots = ctx.S.lots ?? [], lotFree: boolean[] = lots.map(() => false);
   let pavedTotal = 0, pavedLeft = 0;
   const srcCells: number[] = [], sinkCells: number[] = [];
-  let liningTotal = 0, liningLeft = 0, load = 0, flags = 0;
+  const springs: number[] = [];   // cells where the player has bored a spring
+  let liningTotal = 0, liningLeft = 0, flags = 0;
+  const ld = [0, 0];   // dirt in each earthmover's hopper
+  const dzl = [0, 0];  // dirt in front of each bulldozer's blade
   const totals = { inflow: 0, outflow: 0, edge: 0, evap: 0 };      // m3, for checking conservation
 
   function generate() {
@@ -248,7 +294,7 @@ export function create(ctx: Ctx): System {
 
   // ---- water ----------------------------------------------------------------------
   let wj0 = 0, wj1 = NZ - 1;            // rows that hold water (everything outside is dry and is skipped)
-  function rescanWater() { wj0 = NZ; wj1 = -1; for (let k = 0; k < N; k++) if (d[k] > 0) { const j = (k / NX) | 0; if (j < wj0) wj0 = j; if (j > wj1) wj1 = j; } for (const k of srcCells) { const j = (k / NX) | 0; if (j < wj0) wj0 = j; if (j > wj1) wj1 = j; } }
+  function rescanWater() { wj0 = NZ; wj1 = -1; for (let k = 0; k < N; k++) if (d[k] > 0) { const j = (k / NX) | 0; if (j < wj0) wj0 = j; if (j > wj1) wj1 = j; } for (const k of srcCells) { const j = (k / NX) | 0; if (j < wj0) wj0 = j; if (j > wj1) wj1 = j; } for (const k of springs) { const j = (k / NX) | 0; if (j < wj0) wj0 = j; if (j > wj1) wj1 = j; } }
   function simStep(dt: number) {
     const g = 9.81 * dt, cf = dt * K.friction, umax = K.maxFlowSpeed * C, ja = Math.max(1, wj0 - 1), jb = Math.min(NZ - 2, wj1 + 1);
     for (let j = ja; j <= jb; j++) {
@@ -293,6 +339,7 @@ export function create(ctx: Ctx): System {
       if (any > 0) { if (j < n0) n0 = j; n1 = j; }
     }
     for (const k of srcCells) { const j = (k / NX) | 0; if (j < n0) n0 = j; if (j > n1) n1 = j; }
+    for (const k of springs) { const j = (k / NX) | 0; if (j < n0) n0 = j; if (j > n1) n1 = j; }
     wj0 = n0; wj1 = n1;
     // water that reaches the outer edge of the land runs off and is gone
     let edge = 0;
@@ -303,6 +350,7 @@ export function create(ctx: Ctx): System {
     const add1 = K.inflow * dt / (srcCells.length * C * C);
     for (const k of srcCells) d[k] += add1;
     totals.inflow += K.inflow * dt;
+    if (springs.length) { const a = K.springFlow * dt / (C * C); for (const k of springs) d[k] += a; totals.inflow += K.springFlow * dt * springs.length; }
     for (const k of sinkCells) { const v = d[k], out = Math.min(v, Math.sqrt(9.81 * v) * v * dt / C); d[k] = v - out; totals.outflow += out * C * C; }
   }
 
@@ -362,7 +410,8 @@ export function create(ctx: Ctx): System {
     if (t === PAD) { const l = lots[padLot[n]]; return l && l.kind === 'building' ? clamp(l.heal, 0, 1) : 0; }   // a healing lot greens through its heal value
     if (t !== GROUND && t !== RUBBLE) return 0;
     const gx = (x - X0) / C, gz = (z - Z0) / C, i = Math.min(NX - 2, Math.floor(gx)), j = Math.min(NZ - 2, Math.floor(gz)), tx = gx - i, tz = gz - j, k = j * NX + i;
-    return (soilOf(k) * (1 - tx) + soilOf(k + 1) * tx) * (1 - tz) + (soilOf(k + NX) * (1 - tx) + soilOf(k + NX + 1) * tx) * tz;
+    const soil = (soilOf(k) * (1 - tx) + soilOf(k + 1) * tx) * (1 - tz) + (soilOf(k + NX) * (1 - tx) + soilOf(k + NX + 1) * tx) * tz;
+    return h[n] > K.snow0 ? soil * (1 - clamp((h[n] - K.snow0) / (K.snow1 - K.snow0), 0, 1)) : soil;   // nothing grows under snow
   };
   ctx.surfaceAt = (x, z) => {
     if (!inside(x, z)) return prevSurf ? prevSurf(x, z) : 'ground';
@@ -425,6 +474,8 @@ export function create(ctx: Ctx): System {
       cr = lerp(lerp(lerp(base[0], cSoil[0], L), cGravel[0], gv), cWet[0], wetK); cg = lerp(lerp(lerp(base[1], cSoil[1], L), cGravel[1], gv), cWet[1], wetK); cb = lerp(lerp(lerp(base[2], cSoil[2], L), cGravel[2], gv), cWet[2], wetK);
       if (L < 0.2 && m < 0.3 && r > 0.8) shade = 0.74;                 // cracks in the dry crust
       else if (t === RUBBLE) shade = 0.78 + 0.4 * r;
+      const sn = clamp((h[k] - K.snow0 + (r - 0.5) * 1.2) / (K.snow1 - K.snow0), 0, 1) * clamp(1.9 - sl * 1.1, 0.55, 1);   // snow on high ground, thinner on steep faces
+      if (sn > 0) { cr = lerp(cr, 0.93, sn); cg = lerp(cg, 0.95, sn); cb = lerp(cb, 0.99, sn); shade = lerp(shade, 1.02, sn); }
     }
     gCol[o] = cr * shade; gCol[o + 1] = cg * shade; gCol[o + 2] = cb * shade;
   }
@@ -600,7 +651,7 @@ export function create(ctx: Ctx): System {
     }
     const hs = pack(hb), ms = pack(mb); let ws = pack(wb);
     if (hs.length + ms.length + ws.length > 90000) ws = '';     // keep the save small: water can refill
-    ctx.S.ext.terrain = { v: 2, h: hs, m: ms, w: ws, load: Math.round(load * 100) / 100, flags };
+    ctx.S.ext.terrain = { v: 2, h: hs, m: ms, w: ws, load: Math.round(ld[0] * 100) / 100, load2: Math.round(ld[1] * 100) / 100, flags, springs: springs.slice(), doze: Math.round(dzl[0] * 100) / 100, doze2: Math.round(dzl[1] * 100) / 100 };
     saveDirty = false; saveT = 0;
   }
   function readSave(): boolean {
@@ -617,7 +668,9 @@ export function create(ctx: Ctx): System {
         fresh[k] = type0[k] === PAVED && type[k] === GROUND && loose[k] < 200 ? 1 : 0;
         if (type0[k] === PAD && type[k] !== PAD) lotFree[padLot[k]] = true;
       }
-      load = clamp(+s.load || 0, 0, K.hopper); flags = s.flags | 0;
+      ld[0] = clamp(+s.load || 0, 0, K.hopper); ld[1] = clamp(+s.load2 || 0, 0, K.hopper); flags = s.flags | 0;
+      dzl[0] = clamp(+s.doze || 0, 0, K.dozeCap); dzl[1] = clamp(+s.doze2 || 0, 0, K.dozeCap);
+      springs.length = 0; if (Array.isArray(s.springs)) for (const k of s.springs) if (Number.isInteger(k) && k >= 0 && k < N && springs.length < K.springMax) springs.push(k);
       return true;
     } catch { return false; }
   }
@@ -625,7 +678,7 @@ export function create(ctx: Ctx): System {
   // ---- start-up ----------------------------------------------------------------------------
   generate();
   if (!readSave()) {
-    h.set(h0); type.set(type0); loose.fill(0); fresh.fill(0); lotFree.fill(false); liningLeft = liningTotal; pavedLeft = pavedTotal; load = 0; flags = 0;
+    h.set(h0); type.set(type0); loose.fill(0); fresh.fill(0); lotFree.fill(false); liningLeft = liningTotal; pavedLeft = pavedTotal; ld[0] = ld[1] = 0; flags = 0; springs.length = 0; dzl[0] = dzl[1] = 0;
     for (let k = 0; k < N; k++) {   // start with the channel running rather than waiting for it to fill
       const x = X0 + (k % NX) * C, level0 = lerp(K.bedIn, K.bedOut, (x + 125) / 250) + 0.7;
       d[k] = (type[k] === LINING || type[k] === STRUCT) && Math.abs(x) <= 125.5 ? Math.max(0, level0 - h[k]) : 0;
@@ -643,12 +696,17 @@ export function create(ctx: Ctx): System {
   function throwClod(ax: number, ay: number, az: number, bx: number, by: number, bz: number) { if (cl.length < MAXC) cl.push({ ax, ay, az, bx, by, bz, t: 0, s: 0.6 + Math.random() * 0.8 }); }
 
   // ---- machines ------------------------------------------------------------------------------------
-  const keys = ctx.keys, em = buildEarthmover(), emMark = buildMarker(K.digRadius), br = buildBreaker(), brMark = buildMarker(K.breakRadius);
-  ctx.scene.add(emMark.mesh, brMark.mesh);
-  let emMode = 0, emBlocked = false, emWhy = 'concrete', emStuck = '', emArm = 0.3, emTilt = 0, fxT = 0, evT = 0;
+  const keys = ctx.keys, br = buildBreaker(), brMark = buildMarker(K.breakRadius);
+  ctx.scene.add(brMark.mesh);
   /** Deep water is heavy going: hold one of this system's machines to a crawl while it is in it. */
   function wade(m: Machine, speed: number) { if (sample(d, m.x, m.z) > K.wadeDepth) { const lim = speed * K.wadeSpeed; m.v = clamp(m.v, -lim, lim); return true; } return false; }
-  let emWading = false, brWading = false;
+  let brWading = false;
+  /** One earthmover: its own model, ring, arm state and hopper (ld[i]). */
+  function makeEarthmover(i: number, paint?: number, dark?: number) {
+  const em = buildEarthmover(paint, dark), emMark = buildMarker(K.digRadius);
+  ctx.scene.add(emMark.mesh);
+  let emMode = 0, emBlocked = false, emWhy = 'concrete', emStuck = '', emArm = 0.3, emTilt = 0, fxT = 0, evT = 0;
+  let emWading = false;
   function earthmoverUpdate(dt: number, m: Machine, active: boolean, action: boolean) {
     const c = Math.cos(m.a), s = Math.sin(m.a), mx = m.x + c * K.digReach, mz = m.z + s * K.digReach, R = K.digRadius, onLand = inside(mx, mz);
     emMode = !active || !onLand ? 0 : action ? 1 : keys.KeyE ? 2 : keys.KeyQ ? 3 : 0; emStuck = '';
@@ -656,12 +714,12 @@ export function create(ctx: Ctx): System {
     if (active && onLand) { gather(mx, mz, R, true); emBlocked = bTotal > 0 && (bBlocked / bTotal > 0.6 || !bN); if (bBlocked) emWhy = bPaved >= bPad && bPaved >= bConc ? 'paved' : bPad >= bConc ? 'pad' : 'concrete'; } else emBlocked = false;
     let moved = 0;
     if (emMode === 1) {
-      if (load >= K.hopper - 0.01) emStuck = 'full';
-      else { moved = dig(mx, mz, R, Math.min(K.digRate * dt, K.hopper - load)); load += moved; if (!moved) emStuck = emBlocked ? emWhy : 'limit'; }
+      if (ld[i] >= K.hopper - 0.01) emStuck = 'full';
+      else { moved = dig(mx, mz, R, Math.min(K.digRate * dt, K.hopper - ld[i])); ld[i] += moved; if (!moved) emStuck = emBlocked ? emWhy : 'limit'; }
     } else if (emMode === 2) {
-      if (load <= 0.01) emStuck = 'empty';
-      else { moved = dump(mx, mz, R, Math.min(K.dumpRate * dt, load)); load = Math.max(0, load - moved); if (!moved) emStuck = emBlocked ? emWhy : 'limit'; }
-    } else if (emMode === 3) { load = clamp(load + level(mx, mz, R, K.levelRate * dt), 0, K.hopper); moved = bN ? 1 : 0; if (!bN) emStuck = emWhy; }
+      if (ld[i] <= 0.01) emStuck = 'empty';
+      else { moved = dump(mx, mz, R, Math.min(K.dumpRate * dt, ld[i])); ld[i] = Math.max(0, ld[i] - moved); if (!moved) emStuck = emBlocked ? emWhy : 'limit'; }
+    } else if (emMode === 3) { ld[i] = clamp(ld[i] + level(mx, mz, R, K.levelRate * dt), 0, K.hopper); moved = bN ? 1 : 0; if (!bN) emStuck = emWhy; }
     if (moved > 0) {
       fxT -= dt; evT -= dt;
       const gy = ctx.heightAt(m.x, m.z) + 2.6, hx = m.x - c * 1.75, hz = m.z - s * 1.75;
@@ -673,19 +731,19 @@ export function create(ctx: Ctx): System {
       }
       if (evT <= 0) { evT = 0.3; ctx.emit(emMode === 1 ? 'dig' : emMode === 2 ? 'dumpDirt' : 'level', { x: mx, z: mz }); }
     }
-    // model: arm down to work, bucket tips when dumping, heap in the hopper shows the load
+    // model: arm down to work, bucket tips when dumping, heap in the hopper shows the ld[i]
     const k = Math.min(1, dt * 7), working = moved > 0;
     emArm += ((emMode === 1 || emMode === 3 ? -0.42 : emMode === 2 ? 0.15 : 0.3) + (working ? Math.sin(simTime * 9) * 0.04 : 0) - emArm) * k;
     emTilt += ((emMode === 2 ? -0.9 : emMode === 1 ? -0.1 : 0.25) - emTilt) * k;
     em.arm.rotation.z = emArm; em.bucket.rotation.z = emTilt - emArm * 0.6;
-    const f = load / K.hopper;
+    const f = ld[i] / K.hopper;
     em.heap.visible = f > 0.004; em.heap.scale.set(1.45, 0.15 + f * 1.35, 1.3); em.heap.position.y = 1.45 + f * 0.35;
     em.scoop.visible = working && emMode !== 3;
     emMark.mesh.visible = active && onLand;
     if (active && onLand) { emMark.place(mx, mz, topAt); emMark.mat.color.setHex(emStuck && emStuck !== 'empty' && emStuck !== 'full' || (emBlocked && !emMode) ? 0xff4a3a : emMode === 1 ? 0xff9d3c : emMode === 2 ? 0x9fe07a : emMode === 3 ? 0x8fd0ff : 0xffe08a); }
   }
   function earthmoverTip() {
-    const l = `Hopper ${Math.round(load)} / ${K.hopper} m³.`;
+    const l = `Hopper ${Math.round(ld[i])} / ${K.hopper} m³.`;
     if (emStuck === 'full') return `Hopper full. Hold E to tip the dirt out at the ring. ${l}`;
     if (emStuck === 'empty') return `Nothing to tip. Hold Space to dig some dirt first. ${l}`;
     const why = emStuck === 'concrete' || emStuck === 'paved' || emStuck === 'pad' ? emStuck : emBlocked ? emWhy : '';
@@ -696,6 +754,9 @@ export function create(ctx: Ctx): System {
     if (emWading) return `Deep water: the tracks can only crawl. ${l}`;
     return `Space: dig at the ring. E: tip the load out. Q: level the ground. ${l}`;
   }
+  return { model: em.group, update: earthmoverUpdate, tip: earthmoverTip };
+  }
+  const em1 = makeEarthmover(0), em2 = TWO_PLAYER ? makeEarthmover(1, 0x2f8f83, 0x1d5f57) : null;
   let brOn = false, brOver = false, brAng = 0, strikeT = 0;
   function breakerUpdate(dt: number, m: Machine, active: boolean, action: boolean) {
     const c = Math.cos(m.a), s = Math.sin(m.a), mx = m.x + c * K.breakReach, mz = m.z + s * K.breakReach, onLand = inside(mx, mz);
@@ -727,8 +788,105 @@ export function create(ctx: Ctx): System {
     if (brWading && !brOver) return 'Deep water: the tracks can only crawl.';
     return (brOver ? 'Hold Space to hammer the concrete under the ring.' : 'Drive to the concrete river channel and put the ring on the lining.') + ` ${left}% of the lining is left.`;
   }
-  ctx.addMachine({ type: 'earthmover', label: 'Earthmover', model: em.group, speed: 8, tracked: true, spawn: { x: -6, z: 64, a: Math.PI / 2 }, update: earthmoverUpdate, tip: earthmoverTip });
+  ctx.addMachine({ type: 'earthmover', label: 'Earthmover', model: em1.model, speed: 8, tracked: true, spawn: { x: -6, z: 64, a: Math.PI / 2 }, update: em1.update, tip: em1.tip });
+  if (em2) ctx.addMachine({ type: 'earthmover2', label: 'Earthmover 2', model: em2.model, speed: 8, tracked: true, spawn: { x: -18, z: 64, a: Math.PI / 2 }, update: em2.update, tip: em2.tip });
+  // ---- borer: drills a spring wherever the player wants water to start --------------------------
+  const springLooks = new Map<number, THREE.Group>();
+  const STONE = M(0x8d8a80, { roughness: 1, metalness: 0, flatShading: true }), POOL = new THREE.MeshStandardMaterial({ color: 0x4f9fd0, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.85 });
+  function syncSprings() {
+    for (const [k, g] of springLooks) if (!springs.includes(k)) { ctx.scene.remove(g); springLooks.delete(k); }
+    for (const k of springs) if (!springLooks.has(k)) {
+      const g = new THREE.Group();
+      for (let n = 0; n < 7; n++) { const a = n / 7 * 6.283, st = add(g, new THREE.DodecahedronGeometry(0.42 + (n % 3) * 0.08, 0), STONE, Math.cos(a) * 1.05, 0.12, Math.sin(a) * 1.05); st.rotation.set(n, n * 2, n * 3); }
+      const dome = add(g, new THREE.SphereGeometry(0.75, 14, 8), POOL, 0, 0.1, 0); dome.scale.y = 0.45; dome.castShadow = false; g.userData.dome = dome;
+      ctx.scene.add(g); springLooks.set(k, g);
+    }
+  }
+  syncSprings();
+  const springXZ = (k: number) => [X0 + (k % NX) * C, Z0 + ((k / NX) | 0) * C];
+  function makeBorer(i: number, paint?: number, dark?: number) {
+  const bo = buildBorer(paint, dark), boMark = buildMarker(1.6);
+  ctx.scene.add(boMark.mesh);
+  let boT = 0, boWhy = '', boNear = -1, boHeld = false, boSpin = 0;
+  function borerUpdate(dt: number, m: Machine, active: boolean, action: boolean) {
+    const c = Math.cos(m.a), s = Math.sin(m.a), mx = m.x + c * K.springReach, mz = m.z + s * K.springReach, onLand = inside(mx, mz);
+    if (i === 0) for (const [k, g] of springLooks) { const [x, z] = springXZ(k); g.position.set(x, h[k], z); g.userData.dome.position.y = 0.1 + Math.max(0, d[k]) + Math.sin(simTime * 5 + k) * 0.05; }
+    boMark.mesh.visible = active && onLand; boWhy = ''; boNear = -1;
+    if (active) wade(m, 7);
+    if (!active || !onLand) { boT = 0; boHeld = false; bo.bit.position.y = 2.2; return; }
+    const k = clamp(Math.round((mz - Z0) / C), 1, NZ - 2) * NX + clamp(Math.round((mx - X0) / C), 1, NX - 2);
+    for (const q of springs) { const [x, z] = springXZ(q); if (Math.hypot(x - mx, z - mz) < K.springGap) boNear = q; }
+    if (boNear < 0) boWhy = type[k] === PAVED ? 'paved' : type[k] === PAD ? 'pad' : type[k] !== GROUND ? 'concrete' : springs.length >= K.springMax ? 'max' : '';
+    if (!action) boHeld = false;
+    const working = action && !boHeld && !boWhy;
+    if (working) {
+      boT += dt; boSpin += dt * 14;
+      const y = ctx.heightAt(mx, mz); if (Math.random() < dt * 14) ctx.spawnDust(mx, y, mz, 1, 1.5);
+      if (boT >= K.springDrill) {
+        boT = 0; boHeld = true;   // one spring per press
+        if (boNear >= 0) { springs.splice(springs.indexOf(boNear), 1); ctx.toast('Spring capped. The water already out will drain away.'); ctx.emit('springCapped', { x: mx, z: mz }); }
+        else { springs.push(k); ctx.toast('Water! This spring will keep flowing. It runs downhill from here.'); ctx.emit('spring', { x: mx, z: mz }); ctx.spawnDust(mx, y, mz, 8, 4); }
+        syncSprings(); rescanWater(); saveDirty = true;
+      }
+    } else if (!action) boT = 0;
+    bo.bit.position.y = 2.2 - (working ? 1.9 * Math.min(1, boT / K.springDrill) : 0); bo.bit.rotation.y = boSpin;
+    boMark.place(mx, mz, topAt); boMark.mat.color.setHex(boWhy ? 0xff4a3a : boNear >= 0 ? 0x8fd0ff : working ? 0xff9d3c : 0xffe08a);
+  }
+  function borerTip() {
+    const n = `${springs.length} of ${K.springMax} springs.`;
+    if (boWhy === 'paved') return `Paved under the ring. Peel it first with the peeler (Tab). ${n}`;
+    if (boWhy === 'pad') return `This lot is not cleared yet. ${n}`;
+    if (boWhy === 'concrete') return `Concrete under the ring: drill on open ground. ${n}`;
+    if (boWhy === 'max') return `All ${K.springMax} springs are in use. Put the ring on one and hold Space to cap it.`;
+    if (boNear >= 0) return `Hold Space to cap this spring. ${n}`;
+    return `Hold Space to drill a spring at the ring. Water runs downhill from it, so start high. ${n}`;
+  }
   ctx.addMachine({ type: 'breaker', label: 'Breaker', model: br.group, speed: 7, tracked: true, spawn: { x: 6, z: 64, a: Math.PI / 2 }, update: breakerUpdate, tip: breakerTip });
+  return { model: bo.group, update: borerUpdate, tip: borerTip };
+  }
+  const bo1 = makeBorer(0), bo2 = TWO_PLAYER ? makeBorer(1, 0x4aa3a0, 0x2c6f6d) : null;
+  // ---- bulldozer: pushes high ground into low ground, to the level its tracks are on --------------
+  function makeDozer(i: number, paint?: number, dark?: number) {
+  const dz = buildDozer(paint, dark), dzMark = buildMarker(K.dozeRadius);
+  ctx.scene.add(dzMark.mesh);
+  let dzBlade = -0.1, dzMode = 0, dzWhy = '', dzEv = 0, dzWading = false, dzY = 0.7;
+  function dozerUpdate(dt: number, m: Machine, active: boolean, action: boolean) {
+    const c = Math.cos(m.a), s = Math.sin(m.a), bx = m.x + c * K.dozeReach, bz = m.z + s * K.dozeReach, R = K.dozeRadius, onLand = inside(bx, bz) && inside(m.x, m.z);
+    dzMode = 0; dzWhy = ''; dzWading = active && inside(m.x, m.z) && wade(m, 8);
+    if (active) dzBlade = clamp(dzBlade + ((keys.KeyC ? 1 : 0) - (keys.KeyX ? 1 : 0)) * 0.5 * dt, -0.8, 0.8);
+    let moved = 0;
+    if (active && onLand) {
+      gather(bx, bz, R, true); if (bTotal > 0 && (bBlocked / bTotal > 0.6 || !bN)) dzWhy = bPaved >= bPad && bPaved >= bConc ? 'paved' : bPad >= bConc ? 'pad' : 'concrete';
+      const ref = sample(h, m.x, m.z) + dzBlade, hb = sample(h, bx, bz), fwd = clamp(m.v / 8, 0, 1), vol = K.dozeRate * fwd * dt;
+      if (action && fwd > 0.05 && !dzWhy) {
+        if (hb > ref + 0.04) { // cutting: a full blade spills forward, so the pile rolls along in front
+          if (dzl[i] >= K.dozeCap - 0.01) dzl[i] -= dump(bx + c * R * 1.5, bz + s * R * 1.5, R, vol);
+          moved = dig(bx, bz, R, Math.min(vol, K.dozeCap - dzl[i])); dzl[i] += moved; dzMode = 1;
+        } else if (hb < ref - 0.04 && dzl[i] > 0.01) { moved = dump(bx, bz, R, Math.min(vol * 1.5, dzl[i])); dzl[i] -= moved; dzMode = 2; }
+      } else if (!action && dzl[i] > 0.01) { moved = dump(bx, bz, R, Math.min(K.dumpRate * dt, dzl[i])); dzl[i] -= moved; dzMode = 2; if (!moved) dzl[i] = Math.max(0, dzl[i] - K.dumpRate * dt * 0.2); }
+      dzl[i] = clamp(dzl[i], 0, K.dozeCap);
+      if (moved > 0) { dzEv -= dt; if (dzEv <= 0) { dzEv = 0.3; ctx.emit(dzMode === 1 ? 'dig' : 'dumpDirt', { x: bx, z: bz }); if (Math.random() < 0.6) ctx.spawnDust(bx, ctx.heightAt(bx, bz), bz, 1, 2); } }
+    }
+    dzY += ((active && action ? dzBlade : 0.7) - dzY) * Math.min(1, dt * 7); dz.blade.position.y = dzY;
+    const f = dzl[i] / K.dozeCap; dz.heap.visible = f > 0.02; dz.heap.scale.set(0.5 + f * 0.9, 0.3 + f * 0.9, 1.9);
+    dzMark.mesh.visible = active && onLand;
+    if (active && onLand) { dzMark.place(bx, bz, topAt); dzMark.mat.color.setHex(dzWhy ? 0xff4a3a : dzMode === 1 ? 0xff9d3c : dzMode === 2 ? 0x9fe07a : 0xffe08a); }
+  }
+  function dozerTip() {
+    const l = `Blade ${Math.round(dzl[i])} / ${K.dozeCap} m³, set ${dzBlade >= 0 ? '+' : '−'}${Math.abs(dzBlade).toFixed(1)} m.`;
+    if (dzWhy === 'paved') return `Paved under the blade. Peel it first with the peeler (Tab). ${l}`;
+    if (dzWhy === 'pad') return `This lot is not cleared yet. ${l}`;
+    if (dzWhy === 'concrete') return `Concrete under the blade. Break it out with the breaker first. ${l}`;
+    if (dzWading) return `Deep water: the tracks can only crawl. ${l}`;
+    return `Hold Space and drive forward: the blade shaves high ground and fills hollows, level with the tracks. X / C set the blade lower or higher. Let go of Space to drop the load. ${l}`;
+  }
+  return { model: dz.group, update: dozerUpdate, tip: dozerTip };
+  }
+  const dz1 = makeDozer(0), dz2 = TWO_PLAYER ? makeDozer(1, 0xd98a2b, 0x9a5c14) : null;
+  ctx.addMachine({ type: 'dozer', label: 'Bulldozer', model: dz1.model, speed: 8, tracked: true, spawn: { x: 30, z: 64, a: Math.PI / 2 }, update: dz1.update, tip: dz1.tip });
+  if (dz2) ctx.addMachine({ type: 'dozer2', label: 'Bulldozer 2', model: dz2.model, speed: 8, tracked: true, spawn: { x: 42, z: 64, a: Math.PI / 2 }, update: dz2.update, tip: dz2.tip });
+  ctx.addMachine({ type: 'borer', label: 'Borer', model: bo1.model, speed: 7, tracked: true, spawn: { x: 18, z: 64, a: Math.PI / 2 }, update: bo1.update, tip: bo1.tip });
+  if (bo2) ctx.addMachine({ type: 'borer2', label: 'Borer 2', model: bo2.model, speed: 7, tracked: true, spawn: { x: 18, z: 76, a: Math.PI / 2 }, update: bo2.update, tip: bo2.tip });
 
   // ---- scoring ---------------------------------------------------------------------------------------
   let sWater = 0, sWetland = 0, sMeander = 0, sSinu = 1, firstStats = true;
@@ -746,6 +904,12 @@ export function create(ctx: Ctx): System {
     const wl = clamp(shallow * C * C / K.wetlandTarget, 0, 1), e = firstStats ? 1 : 0.12; firstStats = false;
     sWater = wetN * C * C; sSinu += (sinu - sSinu) * e; sMeander += (meander - sMeander) * e; sWetland += (wl - sWetland) * e;
     const lining = 1 - liningLeft / liningTotal;
+    { // snow: how much ground is high enough, and one snowy spot (a different one each pass) for wildlife to find
+      const line = (K.snow0 + K.snow1) / 2; let n = 0, pickK = -1;
+      for (let k = 0; k < N; k++) if (h[k] >= line && (type[k] === GROUND || type[k] === RUBBLE) && d[k] <= K.wet) { n++; if (Math.random() * n < 1) pickK = k; }
+      ctx.stats.snowArea = n * C * C; ctx.stats.snowLine = line;
+      if (pickK >= 0) { ctx.stats.snowX = X0 + (pickK % NX) * C; ctx.stats.snowZ = Z0 + ((pickK / NX) | 0) * C; }
+    }
     ctx.stats.waterArea = sWater; ctx.stats.wetland = sWetland; ctx.stats.riverNatural = clamp(0.4 * lining + 0.6 * sMeander, 0, 1);
     ctx.stats.liningLeft = liningLeft / liningTotal; ctx.stats.sinuosity = sSinu; ctx.stats.paved = pavedTotal ? pavedLeft / pavedTotal : 0;
     if (sWetland > 0.08 && !(flags & 2)) { flags |= 2; saveDirty = true; ctx.toast('Water is spreading over open ground. A wetland is starting.'); }
@@ -758,6 +922,11 @@ export function create(ctx: Ctx): System {
   let acc = 0, slowT = 0, slowPhase = 0, rowCursor = 0, frame = 0, waterSaveT = 0, lotT = 0, pw0 = 0, pw1 = NZ - 1;
   const sys = {
     name: 'terrain', weight: 0.3, score: scoreNow,
+    parts: () => [
+      { label: 'River lining broken out', share: K.scoreLining, value: 1 - liningLeft / liningTotal, todo: 'Hammer the concrete channel with the breaker.' },
+      { label: 'River bends', share: K.scoreMeander, value: sMeander, todo: 'Dig a winding course with the earthmover so the river runs about 40% longer than a straight line, and keep most of the flow in it.' },
+      { label: 'Wetland', share: K.scoreWetland, value: sWetland, todo: `Get ${K.wetlandTarget} m² of shallow water (under about knee deep) outside the old channel: dig wide shallow basins beside the river, or drill springs with the borer.` },
+    ],
     update(dt: number) {
       frame++;
       acc = Math.min(acc + dt * K.simSpeed, K.simDt * K.maxSteps);
@@ -786,7 +955,7 @@ export function create(ctx: Ctx): System {
     /** For the console and tests: window.game.systems[0].debug */
     debug: {
       NX, NZ, h, d, type, loose, moist, padLot, K, totals, dig, dump, level, hammer, simStep, slumpPass, checkLots, rescanWater, writeSave, computeStats,
-      load: () => load, setLoad: (v: number) => { load = v; },
+      load: () => ld[0], setLoad: (v: number) => { ld[0] = v; },
       waterVolume: () => { let s = 0; for (let k = 0; k < N; k++) s += d[k]; return s * C * C; },
       groundVolume: () => { let s = 0; for (let k = 0; k < N; k++) s += h[k]; return s * C * C; },
       liningLeft: () => liningLeft, liningTotal: () => liningTotal,

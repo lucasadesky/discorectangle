@@ -29,7 +29,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export class Sky {
   shown = -1;          // smoothed restoration value actually on screen
   lamps = 1;           // 0..1, how strongly street lamps should glow
-  private dome: THREE.Mesh; private mat: THREE.ShaderMaterial;
+  dome: THREE.Mesh; private mat: THREE.ShaderMaterial;
   private sun = new THREE.DirectionalLight(0xffffff, 1);
   private hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   private fog = new THREE.Fog(0x888888, 20, 120);

@@ -7,6 +7,8 @@ const defaults = {
   reach: 9,             // how far the crusher jaw reaches from the machine centre, metres
   crushInterval: 0.34,  // seconds between bites
   floorHp: 3,           // (unused since buildings became structures; kept for old references)
+  bikeSpeed: 22, bikeBurst: 1.3, bikeLaunch: 2.5, bikeGravity: 22, bikeMaxLift: 12,   // dirt bike: top speed, Shift multiplier, how sharply the ground must fall away to take off (m/s), gravity in the air
+  planeSpeed: 36, planeStall: 13, planeClimb: 11, planeTurn: 1.15, planeCeiling: 140,   // plane: top speed and lift-off speed (m/s), climb rate, turn rate, highest it goes
   carryMax: 8,          // salvage loads the hauler holds
   pickupRadius: 3.6,
   pickupInterval: 0.12, // seconds between loads scooped

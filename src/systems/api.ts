@@ -17,6 +17,8 @@ export interface MachineDef {
   model: THREE.Object3D;
   speed: number;                     // metres per second
   tracked: boolean;                  // true: pivots on the spot; false: must roll to steer
+  jump?: boolean;                    // true: light and fast; the core rides it and lets it leave the ground off ramps
+  fly?: boolean;                     // true: an aircraft; the core flies it (W S speed, A D bank, C X climb and descend)
   spawn: { x: number; z: number; a: number };
   /** Called every frame for this machine. `action` is true while it is the active machine and Space is held. */
   update?(dt: number, m: Machine, active: boolean, action: boolean): void;
@@ -30,6 +32,10 @@ export interface System {
   weight?: number;
   /** 0..1 progress for this system; needed if weight is set. */
   score?(): number;
+  /** What the score is made of, for the "what is left" panel. Shares add up to 1. */
+  parts?(): Part[];
+  /** Internals for tests and the browser console. */
+  debug?: any;
   update(dt: number): void;
 }
 
@@ -72,5 +78,10 @@ export interface Ctx {
   /** Total restoration 0..1 across the city block and every scoring system. */
   score(): number;
 }
-/** Per-system saved data lives in ctx.S.ext[name]. It is written to sessionStorage about once a second as JSON, so keep it small (well under 100 KB) and plain. */
+/** Per-system saved data lives in ctx.S.ext[name]. It is written to localStorage about once a second as JSON, so keep it small (well under 100 KB) and plain. */
+/** One line of the restoration breakdown: `share` of the system's score this part is worth, how far along it is, and what to do next. */
+export type Part = { label: string; share: number; value: number; todo: string };
+/** Two-player extras (a second copy of the newer machines, split screen, LAN play). On when the game is run from the project
+ *  folder with `npm run dev` or `npm run host`; off in the built web version, which is single player. */
+export const TWO_PLAYER: boolean = import.meta.env.DEV;
 export type Create = (ctx: Ctx) => System;

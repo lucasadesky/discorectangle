@@ -105,6 +105,7 @@ export function create(ctx: Ctx): System {
   const progress = () => clamp(1 - (ctx.stats.paved ?? 1), 0, 1);
   return {
     name: 'unpave', weight: WEIGHT, score: progress,
+    parts: () => [{ label: 'Paving peeled up', share: 1, value: progress(), todo: 'Peel every street and the car park with the peeler. Check corners, junctions and the strip along each kerb.' }],
     update(dt) {
       // the car park heals like a cleared lot once it is fully stripped (sampled twice a second)
       if (parking) {

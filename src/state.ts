@@ -1,4 +1,4 @@
-// All game progress lives in one plain object. It is saved to sessionStorage
+// All game progress lives in one plain object. It is saved to localStorage
 // about once a second, so a hot reload or page refresh picks up where you were.
 import { T } from './tuning';
 import { lotHeight } from './relief';
@@ -10,7 +10,7 @@ export interface Building { id: number; lot: number; x: number; z: number; w: nu
   /** Salvage loads this building yields / has already dropped, per kind [concrete, steel, glass, timber]. Filled in by collapse.ts. */ quota: number[]; spawned: number[] }
 /** One load of salvage lying on a lot. kind: 0 concrete, 1 steel, 2 glass, 3 timber. */
 export interface Rubble { id: number; x: number; z: number; lot: number; kind: number }
-export interface Machine { type: string; x: number; z: number; a: number; v: number }
+export interface Machine { type: string; x: number; z: number; a: number; v: number; /** Flying machines only: height, and whether it is off the ground. */ y?: number; air?: boolean }
 export interface State {
   version: number; seed: number; lots: Lot[]; buildings: Building[]; rubble: Rubble[]; machines: Machine[];
   active: number; carried: number; salvage: number; hauled: number; totalFloors: number; nextId: number; done: boolean;
@@ -55,13 +55,17 @@ export function newState(seed = 11): State {
 
 export function loadState(): State {
   try {
-    const s = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-    if (s && s.version === VERSION && Array.isArray(s.buildings)) { s.ext ??= {}; return s; }
+    // the world is kept in localStorage so it is still there next visit; sessionStorage is read once for worlds from before that change
+    const s = JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || 'null');
+    if (validState(s)) { s.ext ??= {}; return s; }
   } catch { /* storage unavailable or corrupt: start fresh */ }
   return newState();
 }
-export function saveState(s: State) { try { sessionStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } }
-export function clearState() { try { sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
+/** True for something that looks like a world this version of the game can open. */
+export function validState(s: any): s is State { return !!s && s.version === VERSION && Array.isArray(s.buildings) && Array.isArray(s.lots) && Array.isArray(s.machines); }
+/** Returns false when the browser refused to store it (storage full or blocked). */
+export function saveState(s: State): boolean { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch { return false; } }
+export function clearState() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
 
 // Restoration, 0 to 1: buildings taken down, salvage hauled to the yard, and lots regrown.
 export function score(s: State): number {

@@ -33,15 +33,15 @@ export const W = {
   scoreEase: 0.6,       // how fast the score follows the species count, per second
 };
 
-type NeedKey = 'healed' | 'city' | 'grass' | 'shrub' | 'tree' | 'treeCount' | 'waterArea' | 'wetland' | 'riverNatural' | 'buildingsStanding' | 'restoration' | 'hares' | 'insects';
+type NeedKey = 'healed' | 'city' | 'grass' | 'shrub' | 'tree' | 'treeCount' | 'waterArea' | 'wetland' | 'riverNatural' | 'buildingsStanding' | 'restoration' | 'hares' | 'insects' | 'snowArea';
 interface Need { key: NeedKey; at: number; full?: number; max?: boolean }
 const NEED_LABEL: Record<NeedKey, [string, 'n' | '%' | 'm2']> = {
   healed: ['Healed city lots', 'n'], city: ['City block restored', '%'], grass: ['Grass and meadow cover', '%'], shrub: ['Shrub cover', '%'],
   tree: ['Tree cover', '%'], treeCount: ['Trees grown', 'n'], waterArea: ['Open water', 'm2'], wetland: ['Wetland', '%'],
   riverNatural: ['River running naturally', '%'], buildingsStanding: ['Quiet: buildings left standing', 'n'], restoration: ['Overall restoration', '%'],
-  hares: ['Hares living here', 'n'], insects: ['Butterflies, bees and dragonflies', 'n'],
+  hares: ['Hares living here', 'n'], insects: ['Butterflies, bees and dragonflies', 'n'], snowArea: ['Snow on high ground', 'm2'],
 };
-type SiteKind = 'meadow' | 'canopy' | 'shore' | 'shallow' | 'water';
+type SiteKind = 'meadow' | 'canopy' | 'shore' | 'shallow' | 'water' | 'snow';
 type Mode = 'flock' | 'flit' | 'frog' | 'duck' | 'heron' | 'roam';
 
 interface Spec {
@@ -99,6 +99,10 @@ export const SPECIES: Spec[] = [
     blurb: 'Flits around the treetops catching insects on the wing. Bats need old trees to roost in and a great many insects, so they come last.',
     arrive: 'Bats are hunting over the canopy.',
     needs: [{ key: 'tree', at: 0.25, full: 0.4 }, { key: 'insects', at: 40, full: 75 }, { key: 'restoration', at: 0.75, full: 0.95 }] },
+  { id: 'snowhare', name: 'Mountain hare', plural: 'mountain hares', mode: 'roam', sites: ['snow'], scale: 1.2, cap: 5, start: 2, grow: 10,
+    blurb: 'White all over but for the black tips of its ears. It keeps to the snow line, where a pale coat is the best place to hide.',
+    arrive: 'Something white is moving on the snow: a mountain hare.',
+    needs: [{ key: 'snowArea', at: 40, full: 200 }] },
 ];
 
 // Flight and movement numbers per kind.
@@ -110,6 +114,7 @@ const FLIT: Record<string, { speed: number; k: number; lo: number; hi: number; r
 };
 const ROAM: Record<string, { walk: number; run: number; fleeR: number; fleeD: number; range: number; idle: [number, number]; turn: number; stride: number; dry: boolean }> = {
   hare: { walk: 2.2, run: 9, fleeR: 12, fleeD: 22, range: 18, idle: [2, 8], turn: 5, stride: 7, dry: true },
+  snowhare: { walk: 1.8, run: 9, fleeR: 10, fleeD: 9, range: 7, idle: [3, 9], turn: 5, stride: 7, dry: true },
   fox:  { walk: 2.0, run: 7.5, fleeR: 16, fleeD: 28, range: 45, idle: [2, 8], turn: 4, stride: 8, dry: true },
   deer: { walk: 1.5, run: 8.5, fleeR: 20, fleeD: 32, range: 24, idle: [7, 18], turn: 3, stride: 5, dry: false },
 };
@@ -241,6 +246,19 @@ function buildRigs(): Record<string, RigDef> {
     limbs: [
       { geo: rod(0.03, 0.022, 0.26, hareFur, [0, -0.12, 0]), slots: [{ at: [0.15, 0.25, 0.07], axis: 'z' }, { at: [0.15, 0.25, -0.07], axis: 'z' }] },
       { geo: join(rod(0.05, 0.03, 0.22, hareFur, [0, -0.1, 0]), block(0.17, 0.04, 0.055, hareFur, [0.05, -0.215, 0])), slots: [{ at: [-0.15, 0.235, 0.095], axis: 'z' }, { at: [-0.15, 0.235, -0.095], axis: 'z' }] },
+    ],
+    pose: [0.15, 0.15, -0.1, -0.1], shadow: true,
+  };
+  const snowFur = 0xf3f1ea, snowPale = 0xffffff;
+  R.snowhare = {
+    body: join(ball(0.24, 0.15, 0.13, snowFur, [0, 0.28, 0], [0, 0, -0.12]), ball(0.15, 0.16, 0.14, snowFur, [-0.13, 0.26, 0]), ball(0.12, 0.11, 0.11, snowPale, [0.13, 0.24, 0]),
+      ball(0.1, 0.09, 0.08, snowFur, [0.25, 0.41, 0]), ball(0.055, 0.05, 0.05, snowPale, [0.33, 0.385, 0]), ball(0.014, 0.014, 0.014, 0x2a1c14, [0.385, 0.395, 0]),
+      ball(0.03, 0.15, 0.045, snowFur, [0.19, 0.6, 0.045], [0.12, 0, 0.3]), ball(0.03, 0.15, 0.045, snowFur, [0.19, 0.6, -0.045], [-0.12, 0, 0.3]),
+      ball(0.025, 0.035, 0.036, 0x2e241c, [0.153, 0.725, 0.06], [0, 0, 0.3]), ball(0.025, 0.035, 0.036, 0x2e241c, [0.153, 0.725, -0.06], [0, 0, 0.3]),
+      ball(0.014, 0.016, 0.01, 0x1a1410, [0.29, 0.44, 0.07]), ball(0.014, 0.016, 0.01, 0x1a1410, [0.29, 0.44, -0.07]), ball(0.055, 0.055, 0.055, 0xf4efe6, [-0.275, 0.31, 0])),
+    limbs: [
+      { geo: rod(0.03, 0.022, 0.26, snowFur, [0, -0.12, 0]), slots: [{ at: [0.15, 0.25, 0.07], axis: 'z' }, { at: [0.15, 0.25, -0.07], axis: 'z' }] },
+      { geo: join(rod(0.05, 0.03, 0.22, snowFur, [0, -0.1, 0]), block(0.17, 0.04, 0.055, snowFur, [0.05, -0.215, 0])), slots: [{ at: [-0.15, 0.235, 0.095], axis: 'z' }, { at: [-0.15, 0.235, -0.095], axis: 'z' }] },
     ],
     pose: [0.15, 0.15, -0.1, -0.1], shadow: true,
   };
@@ -391,17 +409,23 @@ export function create(ctx: Ctx): System {
   }
 
   // ---- habitat sites: a rolling sample of places that currently suit each way of life
-  const pools: Record<SiteKind, Site[]> = { meadow: [], canopy: [], shore: [], shallow: [], water: [] };
+  const pools: Record<SiteKind, Site[]> = { meadow: [], canopy: [], shore: [], shallow: [], water: [], snow: [] };
   function remember(k: SiteKind, x: number, z: number) { const p = pools[k]; if (p.length < W.sitePool) p.push({ x, z, k }); else p[(Math.random() * p.length) | 0] = { x, z, k }; }
   function valid(k: SiteKind, x: number, z: number) {
     if (k === 'meadow') return lotMeadow(x, z) || (inWild(x, z) && water(x, z) === 0 && cover(x, z) >= W.coverMin * 0.85);
     if (k === 'canopy') return canopy(x, z) >= W.canopyMin * 0.85;
+    if (k === 'snow') return snowy(x, z);
     const w = water(x, z);
     if (k === 'shore') return w === 0 && nearWater(x, z);
     if (k === 'shallow') return w > 0 && w < W.shallowMax;
     return w >= W.swimMin;
   }
+  const snowy = (x: number, z: number) => st('snowArea') > 0 && (ctx.heightAt(x, z) || 0) >= st('snowLine') - 0.4 && water(x, z) === 0;
   function probe(nWild: number, nLot: number) {
+    if (st('snowArea') > 0) { // snow is a small target: look around the snowy spot the terrain reports
+      const x = st('snowX') + rand(-5, 5), z = st('snowZ') + rand(-5, 5);
+      if (snowy(x, z)) remember('snow', x, z);
+    }
     for (let i = 0; i < nLot; i++) {
       const l = lots[(Math.random() * lots.length) | 0];
       if (l.kind !== 'building' || l.heal < W.lotHealMin) continue;
@@ -732,7 +756,7 @@ export function create(ctx: Ctx): System {
     a.ph += a.v * dt * P.stride;
     const moving = a.v > 0.25, sw = Math.sin(a.ph), s = a.s * sp.scale;
     let y = a.y, pitch = 0;
-    if (sp.id === 'hare') {
+    if (sp.id === 'hare' || sp.id === 'snowhare') {
       if (moving) { y += Math.max(0, sw) * 0.13 * s; pitch = Math.cos(a.ph) * 0.2; LA[0] = LA[1] = sw * 0.7; LA[2] = LA[3] = -sw * 0.9; }
       else { const up = a.a0 > 0.65 ? 1 : 0; a.a1 += (up - a.a1) * Math.min(1, dt * 4); pitch = a.a1 * 0.5; LA[0] = LA[1] = 0.15 - a.a1 * 0.5; LA[2] = LA[3] = -0.1 - a.a1 * 0.5; }
     } else {
@@ -923,6 +947,7 @@ export function create(ctx: Ctx): System {
   ctx.stats.species = present();
   return {
     name: 'wildlife', weight: 0.2,
+    parts: () => [{ label: 'Species living here', share: 1, value: scoreNow, todo: 'Open the field guide (G) to see what each missing animal needs.' }],
     score: () => scoreNow,
     update(dt: number) {
       if (errors >= 20) return; // something is badly wrong: stand down rather than take the game with us

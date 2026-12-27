@@ -16,6 +16,7 @@ export const V = {
   treeDrown: 0.3,        // established trees stand a little more water
   moistBase: 0.35,       // growth factor at moisture 0 ...
   moistGain: 1.5,        // ... rising by this per unit of moisture (capped at 1)
+  restSeconds: 75, disturbStep: 0.12,   // freshly moved ground (height changed by more than this) grows nothing for this long
   dieback: 0.12,         // cover lost per second when the ground turns hostile
   // grass and herbs
   grassGrow: 0.25,       // logistic growth rate at perfect conditions
@@ -246,7 +247,7 @@ function buildSeeder() {
 export function create(ctx: Ctx): System {
   const G = new Float32Array(N), SH = new Float32Array(N), TR = new Float32Array(N), RE = new Float32Array(N);   // grass, shrub, tree, reed: 0..1
   const sown = new Float32Array(N), sownMix = new Uint8Array(N);
-  const soilA = new Float32Array(N), waterA = new Float32Array(N), moistA = new Float32Array(N), HT = new Float32Array(N).fill(-999), CAN = new Float32Array(N);
+  const soilA = new Float32Array(N), waterA = new Float32Array(N), moistA = new Float32Array(N), HT = new Float32Array(N).fill(-999), rest = new Float32Array(N), CAN = new Float32Array(N);
   const lastKey = new Int32Array(N).fill(-1), blockVeg = new Uint16Array(BW * BH);
   const land = new Uint8Array(N), onLot = new Uint8Array(N), wild = new Uint8Array(N);
   const shrubOk = new Uint8Array(N), treeOk = new Uint8Array(N), treeKind = new Uint8Array(N), flowerKind = new Int8Array(N);
@@ -376,11 +377,15 @@ export function create(ctx: Ctx): System {
     const cx = i % W, cz = (i / W) | 0, x = X0 + (cx + 0.5) * CELL, z = Z0 + (cz + 0.5) * CELL;
     const soil = clamp(ctx.soilAt(x, z) || 0, 0, 1), water = Math.max(0, ctx.waterAt(x, z) || 0), moist = clamp(ctx.moistureAt(x, z) || 0, 0, 1), y = baseY(i, x, z);
     let force = false;
+    if (HT[i] > -900 && Math.abs(y - HT[i]) > V.disturbStep) rest[i] = V.restSeconds;   // dug, tipped or bulldozed since the last look: raw earth
     if (Math.abs(y - HT[i]) > 0.03) { HT[i] = y; force = true; }
+    const resting = rest[i] > 0; if (resting) rest[i] -= dt;
     soilA[i] = soil; waterA[i] = water; moistA[i] = moist;
     let g = G[i], s = SH[i], t = TR[i], r = RE[i];
     const g0 = g, s0 = s, t0 = t, r0 = r;
-    if (dt > 0 && (soil > 0 || water > 0 || g > 0 || s > 0 || t > 0 || r > 0)) {
+    if (resting) { // whatever grew here went with the dirt, and nothing takes until the ground has settled
+      if (g0 > 0 || s0 > 0 || t0 > 0 || r0 > 0) { if (g0 > 0) blockVeg[blockOf(i)]--; G[i] = SH[i] = TR[i] = RE[i] = 0; g = s = t = r = 0; saveDirty = true; force = true; }
+    } else if (dt > 0 && (soil > 0 || water > 0 || g > 0 || s > 0 || t > 0 || r > 0)) {
       const f = fitness(soil, moist), dry = water < V.drown, viable = soil >= V.soilMin && dry;
       const sw = sown[i], sm = sownMix[i];
       const edge = cx < 2 || cz < 2 || cx >= W - 2 || cz >= H - 2;
@@ -566,6 +571,12 @@ export function create(ctx: Ctx): System {
   const rowT = new Float64Array(H); let clock = 0;
   return {
     name: 'vegetation', weight: 0.3,
+    debug: { G, SH, TR, rest, V, cellAt: (x: number, z: number) => clamp(Math.floor((z - Z0) / CELL), 0, H - 1) * W + clamp(Math.floor((x - X0) / CELL), 0, W - 1) },
+    parts: () => [
+      { label: 'Ground covered by plants', share: V.scoreCover, value: Math.min(1, pub.cover / V.fullCover), todo: `Plants need to cover ${Math.round(V.fullCover * 100)}% of the land that counts (building lots and the open land). Sow bare patches with the seeder; poor soil needs compost or a glasshouse nearby.` },
+      { label: 'Shrubs', share: V.scoreShrub, value: Math.min(1, pub.s / V.fullShrub), todo: `Shrubs on ${Math.round(V.fullShrub * 100)}% of that land. Sow the shrub mix (F on the seeder), or wait: they follow grass.` },
+      { label: 'Trees', share: V.scoreTree, value: Math.min(1, pub.t / V.fullTree), todo: `Tree canopy over ${Math.round(V.fullTree * 100)}% of that land. Sow the tree mix on good soil and give it time.` },
+    ],
     score() {
       return V.scoreCover * Math.min(1, pub.cover / V.fullCover) + V.scoreShrub * Math.min(1, pub.s / V.fullShrub) + V.scoreTree * Math.min(1, pub.t / V.fullTree);
     },
