@@ -62,7 +62,7 @@ addEventListener('keydown', e => {
     const ok = saveWorld();
     if (e.shiftKey) {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' }));
-      a.download = 'second-spring-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      a.download = 'rewild-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       toast('World downloaded as a file. Drop that file on the game to open it again.');
     } else toast(ok ? 'World saved in this browser. It will be here next time you open the game.' : 'Could not save: this browser is refusing to store the world. Download it as a file with Shift + Cmd/Ctrl + S.');
   }
@@ -549,7 +549,7 @@ addEventListener('drop', async e => {
   const f = e.dataTransfer?.files?.[0]; if (!f) return;
   try {
     const s = JSON.parse(await f.text());
-    if (!validState(s)) { toast('That file is not a Second Spring world this version can open.'); return; }
+    if (!validState(s)) { toast('That file is not a reWild world this version can open.'); return; }
     resetting = true; saveState(s); location.reload();
   } catch { toast('Could not read that file.'); }
 });
